@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сводка</title>
+<style>
+body{font-family:-apple-system,"Segoe UI",Arial,sans-serif;margin:0;background:#f2f4f7;color:#111}
+.wrap{max-width:640px;margin:0 auto;padding:10px 10px 90px}
+h1{font-size:20px;margin:10px 0 4px}
+.sec{font-size:17px;font-weight:700;margin:14px 0 4px}
+.card{background:#fff;border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+label{display:block;font-size:13px;color:#555;margin:6px 0 2px}
+input,select,textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:8px;background:#fff;font-family:inherit}
+textarea{min-height:64px;resize:vertical}
+.two{display:flex;gap:8px}.two>div{flex:1}
+button{font-size:15px;padding:9px 12px;border:0;border-radius:8px;background:#2c6fdb;color:#fff;margin:4px 4px 0 0}
+button.ghost{background:#e8ecf3;color:#23415e}
+button.red{background:#fdecec;color:#b02a2a}
+button.green{background:#2e9e5b}
+.pos{font-size:12px;color:#888;margin-bottom:2px}
+.mini{font-size:13px;color:#666}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 14px;border-radius:8px;display:none;z-index:9;max-width:92%}
+.architem{border:1px solid #e2e6ec;border-radius:8px;padding:8px;margin:6px 0}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Сводка за смену</h1>
+
+<div class="card" id="archCard">
+  <div class="sec" style="margin-top:0">Мои сводки</div>
+  <div id="archList"></div>
+  <button class="green" onclick="copyLast()">Скопировать прошлую сводку (люди + техника)</button>
+</div>
+
+<div class="card">
+  <label>Дата</label><input type="date" id="fDate" oninput="S.date=this.value;save()">
+  <label>Объект</label><input id="fObj" placeholder="Объект" oninput="S.object=this.value;save()">
+  <label>Смена №</label><select id="fShift" onchange="S.shift=this.value;save()"><option>1</option><option>2</option></select>
+</div>
+
+<div class="sec">Работы</div>
+<div id="worksList"></div>
+<button onclick="addWork()">+ Добавить работу</button>
+
+<div class="sec">Людские ресурсы</div>
+<div id="peopleList"></div>
+<button onclick="addPerson()">+ Добавить человека</button>
+
+<div class="sec">Технические ресурсы</div>
+<div id="techList"></div>
+<button onclick="addTech()">+ Добавить технику</button>
+
+<div class="card">
+  <label>Производитель работ</label><input id="fMaster" oninput="S.master=this.value;save()">
+  <label>Номер телефона</label><input type="tel" id="fPhone" oninput="S.phone=this.value;save()">
+</div>
+
+<button class="green" style="font-size:17px" onclick="makeXls()">Сформировать сводку (Excel)</button>
+<button class="ghost" style="font-size:17px" onclick="makeDoc()">Выгрузить в Word</button>
+<div class="mini" style="margin-top:8px">Черновик сохраняется автоматически.</div>
+</div>
+<div id="toast"></div>
+
+<script>
+var PROFS=["Сварщик мк","Сварщик технолог","Монтажник мк","Монтажник тт","эл.Монтажник","Газорезчик","Помощник бурильщика","Машинист по бурению","Подсобный рабочий","Бетонщик","Машинист крана","Слесарь","Машинист бетоносмесителя","Машинист экскаватора","Стропальщик","Разнорабочие","Машинист погрузчика","Машинист бульдозера","Машинист АГП","Изолировщик","Маляр","Монтажник приборов и аппаратуры","Машинист трубоукладчика"];
+var TECHS=["Автокран","Кран гусеничный ДЭК","Тягач, трубоплетевоз и прицеп","Экскаватор","Кран-трубоукладчик","Трактор гусеничный","Бульдозер","Буровая машина","Буровая установка","УАЗ (легковые/пикапы)","Вахтовый автобус","Бортовые ГАЗ (Соболь, Газель, Садко)","Вездеход ТРЭКОЛ","Бетоносмеситель","Погрузчик","Автогидроподъемник","КМУ","Самосвал","Заправщик","Спецтехника ППУ","Снегоболотоходы и снегоочистители"];
+var UNITS=["м","м2","м3","т","шт","км","м.п.","компл.","чел.-дн","машино-смен"];
+var KEY="svodka_draft_v5";
+var S={date:"",object:"",shift:"1",works:[],people:[],tech:[],master:"",phone:"",codePool:[],archive:[]};
+function emptyWork(){return {code:"",codeOther:"",kind:"",unit:"",unitOther:"",qty:"",note:""};}
+function emptyPerson(){return {name:"",prof:"",profOther:"",qty:"1"};}
+function emptyTech(){return {type:"",typeOther:"",qty:"1"};}
+function deep(o){return JSON.parse(JSON.stringify(o));}
+function esc(s){s=String(s==null?"":s);return s.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split('"').join("&quot;");}
+function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(function(){t.style.display="none";},3000);}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function loadDraft(){try{var d=localStorage.getItem(KEY);if(d){var o=JSON.parse(d);if(o&&o.works){S=o;}}}catch(e){}}
+function opts(list,cur,otherFlag){
+  var h="";
+  for(var i=0;i<list.length;i++){var v=list[i];h+='<option value="'+esc(v)+'"'+(v===cur?" selected":"")+">"+esc(v)+"</option>";}
+  h+='<option value="__other"'+(cur==="__other"||otherFlag?" selected":"")+">Другое…</option>";
+  return h;
+}
+function showOther(id,show){var el=document.getElementById(id);if(el)el.style.display=show?"block":"none";}
+
+function knownCodesOf(st){
+  var r=[],seen={};
+  function add(c){if(c&&c!=="__other"&&!seen[c]){seen[c]=1;r.push(c);}}
+  if(st.codePool)for(var i=0;i<st.codePool.length;i++)add(st.codePool[i]);
+  for(var j=0;j<st.works.length;j++){add(st.works[j].code);add(st.works[j].codeOther);}
+  return r;
+}
+function knownCodes(){return knownCodesOf(S);}
+function renderWorks(){
+  var h="";
+  var codes=knownCodes().slice();codes.push("__other");
+  for(var i=0;i<S.works.length;i++){
+    var w=S.works[i];
+    h+='<div class="card">';
+    h+='<div class="pos">Поз. '+(i+1)+'</div>';
+    h+='<label>Шифр проекта</label><select class="codesel" data-i="'+i+'" onchange="onCode('+i+',this.value)">'+opts(codes,w.code==="__other"?"__other":w.code,w.code==="__other"&&w.codeOther)+'</select>';
+    h+='<input id="code_o'+i+'" class="hide" placeholder="Введите шифр" value="'+esc(w.codeOther)+'" oninput="S.works['+i+'].codeOther=this.value;refreshCodeOptions();save()">';
+    h+='<label>Вид работ</label><textarea oninput="S.works['+i+'].kind=this.value;save()">'+esc(w.kind)+'</textarea>';
+    h+='<div class="two"><div><label>Ед. изм.</label><select onchange="onUnit('+i+',this.value)">'+opts(UNITS,w.unit==="__other"?"__other":w.unit,w.unit==="__other"&&w.unitOther)+'</select>';
+    h+='<input id="unit_o'+i+'" class="hide" placeholder="Своя ед. изм." value="'+esc(w.unitOther)+'" oninput="S.works['+i+'].unitOther=this.value;save()"></div>';
+    h+='<div><label>Объём</label><input oninput="S.works['+i+'].qty=this.value;save()" value="'+esc(w.qty)+'" placeholder="Например 120"></div></div>';
+    h+='<label>Примечание</label><textarea oninput="S.works['+i+'].note=this.value;save()">'+esc(w.note)+'</textarea>';
+    h+='<button class="red" onclick="delWork('+i+')">Удалить работу</button>';
+    h+="</div>";
+  }
+  document.getElementById("worksList").innerHTML=h;
+  refreshCodeOptions();
+  applyOtherVis();
+}
+function refreshCodeOptions(){
+  var codes=knownCodes().slice();codes.push("__other");
+  var sels=document.querySelectorAll("select.codesel");
+  for(var k=0;k<sels.length;k++){
+    var i=+sels[k].getAttribute("data-i");if(i>=S.works.length)continue;
+    var w=S.works[i];var cur=w.code==="__other"?"__other":w.code;
+    sels[k].innerHTML=opts(codes,cur,cur==="__other"&&w.codeOther);
+  }
+  applyOtherVis();
+}
+function applyOtherVis(){
+  for(var i=0;i<S.works.length;i++){
+    showOther("code_o"+i,S.works[i].code==="__other");
+    showOther("unit_o"+i,S.works[i].unit==="__other");
+  }
+}
+function onCode(i,v){
+  if(v==="__other"){S.works[i].code="__other";var el=document.getElementById("code_o"+i);if(el){el.style.display="block";el.focus();}}
+  else{S.works[i].code=v;}
+  refreshCodeOptions();save();
+}
+function onUnit(i,v){
+  if(v==="__other"){S.works[i].unit="__other";var el=document.getElementById("unit_o"+i);if(el){el.style.display="block";el.focus();}}
+  else{S.works[i].unit=v;}
+  applyOtherVis();save();
+}
+function addWork(){S.works.push(emptyWork());renderWorks();save();}
+function delWork(i){S.works.splice(i,1);if(!S.works.length)S.works.push(emptyWork());renderWorks();save();}
+
+function qtyOpts(cur){
+  var h="";
+  for(var i=1;i<=20;i++){h+='<option value="'+i+'"'+(String(cur)===String(i)?" selected":"")+">"+i+"</option>";}
+  return h;
+}
+function renderPeople(){
+  var h="";
+  for(var i=0;i<S.people.length;i++){
+    var p=S.people[i];
+    h+='<div class="card"><div class="two"><div>';
+    h+='<label>Фамилия</label><input placeholder="Иванов А." value="'+esc(p.name)+'" oninput="S.people['+i+'].name=this.value;save()"></div>';
+    h+='<div><label>Кол-во, чел.</label><select onchange="S.people['+i+'].qty=this.value;save()">'+qtyOpts(p.qty)+'</select></div></div>';
+    h+='<label>Профессия</label><select onchange="onProf('+i+',this.value)">'+opts(PROFS,p.prof==="__other"?"__other":p.prof,p.prof==="__other"&&p.profOther)+'</select>';
+    h+='<input id="prof_o'+i+'" class="hide" placeholder="Своя профессия" value="'+esc(p.profOther)+'" oninput="S.people['+i+'].profOther=this.value;save()">';
+    h+='<button class="red" onclick="delPerson('+i+')">Удалить</button></div>';
+  }
+  document.getElementById("peopleList").innerHTML=h;
+  for(var j=0;j<S.people.length;j++)showOther("prof_o"+j,S.people[j].prof==="__other");
+}
+function onProf(i,v){
+  if(v==="__other"){S.people[i].prof="__other";var el=document.getElementById("prof_o"+i);if(el){el.style.display="block";el.focus();}}
+  else{S.people[i].prof=v;}
+  save();
+}
+function addPerson(){S.people.push(emptyPerson());renderPeople();save();}
+function delPerson(i){S.people.splice(i,1);if(!S.people.length)S.people.push(emptyPerson());renderPeople();save();}
+
+function renderTech(){
+  var h="";
+  for(var i=0;i<S.tech.length;i++){
+    var t=S.tech[i];
+    h+='<div class="card"><div class="two"><div>';
+    h+='<label>Техника</label><select onchange="onTech('+i+',this.value)">'+opts(TECHS,t.type==="__other"?"__other":t.type,t.type==="__other"&&t.typeOther)+'</select>';
+    h+='<input id="tech_o'+i+'" class="hide" placeholder="Своя техника" value="'+esc(t.typeOther)+'" oninput="S.tech['+i+'].typeOther=this.value;save()"></div>';
+    h+='<div><label>Кол-во, ед.</label><input type="number" min="1" value="'+esc(t.qty||"1")+'" oninput="S.tech['+i+'].qty=this.value;save()"></div></div>';
+    h+='<button class="red" onclick="delTech('+i+')">Удалить</button></div>';
+  }
+  document.getElementById("techList").innerHTML=h;
+  for(var j=0;j<S.tech.length;j++)showOther("tech_o"+j,S.tech[j].type==="__other");
+}
+function onTech(i,v){
+  if(v==="__other"){S.tech[i].type="__other";var el=document.getElementById("tech_o"+i);if(el){el.style.display="block";el.focus();}}
+  else{S.tech[i].type=v;}
+  save();
+}
+function addTech(){S.tech.push(emptyTech());renderTech();save();}
+function delTech(i){S.tech.splice(i,1);if(!S.tech.length)S.tech.push(emptyTech());renderTech();save();}
+
+function renderArchive(){
+  var h="";
+  if(!S.archive.length)h='<div class="mini">Пока пусто. Сформированная сводка появится здесь автоматически.</div>';
+  for(var i=0;i<S.archive.length;i++){
+    var a=S.archive[i];
+    h+='<div class="architem"><b>'+esc(a.date||"—")+'</b> · '+esc(a.object||"—")+' · смена № '+esc(a.shift||"1");
+    h+='<div><button class="ghost" onclick="openArch('+i+')">Открыть для правки</button><button class="red" onclick="delArch('+i+')">Удалить</button></div></div>';
+  }
+  document.getElementById("archList").innerHTML=h;
+}
+function pushArchive(){
+  var snap=deep(S);snap.archive=null;
+  S.archive.unshift({id:Date.now(),date:S.date,object:S.object,shift:S.shift,snap:snap});
+  if(S.archive.length>30)S.archive.pop();
+  save();renderArchive();
+}
+function openArch(i){
+  if(!confirm("Открыть сводку для правки? Текущая форма будет заменена её содержимым."))return;
+  var snap=deep(S.archive[i].snap);var arch=S.archive;
+  S=snap;S.archive=arch;
+  fillHeader();renderWorks();renderPeople();renderTech();save();
+  toast("Сводка загружена в форму — правьте и нажмите «Сформировать сводку»");
+  window.scrollTo(0,0);
+}
+function delArch(i){
+  if(!confirm("Удалить сводку из архива?"))return;
+  S.archive.splice(i,1);save();renderArchive();
+}
+function copyLast(){
+  if(!S.archive.length){toast("Архив пуст — копировать нечего");return;}
+  var snap=S.archive[0].snap;
+  var hasData=false;
+  for(var i=0;i<S.people.length;i++)if(S.people[i].name)hasData=true;
+  for(var j=0;j<S.tech.length;j++)if(S.tech[j].type&&S.tech[j].type!=="__other")hasData=true;
+  if(hasData&&!confirm("В форме уже есть люди/техника. Перенести поверх?"))return;
+  S.people=deep(snap.people||[]);
+  S.tech=deep(snap.tech||[]);
+  var codes=knownCodesOf(snap);
+  var seen={};for(var k=0;k<(S.codePool||[]).length;k++)seen[S.codePool[k]]=1;
+  for(var m=0;m<codes.length;m++)if(!seen[codes[m]]){seen[codes[m]]=1;(S.codePool=S.codePool||[]).push(codes[m]);}
+  renderWorks();renderPeople();renderTech();save();
+  var cp=0,ct=0;
+  for(var a=0;a<S.people.length;a++)if(S.people[a].name)cp+=+(S.people[a].qty||1);
+  for(var b=0;b<S.tech.length;b++)if(S.tech[b].type)ct+=+(S.tech[b].qty||1);
+  toast("Скопировано: "+cp+" чел. и "+ct+" ед. техники из сводки от "+(snap.date||"—"));
+}
+
+function dispCode(w){return w.code==="__other"?w.codeOther:w.code;}
+function dispUnit(w){return w.unit==="__other"?w.unitOther:w.unit;}
+function dispProf(p){return p.prof==="__other"?p.profOther:p.prof;}
+function dispTech(t){return t.type==="__other"?t.typeOther:t.type;}
+function worksForDoc(){
+  var r=[];
+  for(var i=0;i<S.works.length;i++){
+    var w=S.works[i];
+    if(dispCode(w)||w.kind||w.qty||w.note||dispUnit(w))r.push(w);
+  }
+  while(r.length<25)r.push(emptyWork());
+  return r;
+}
+function dateForName(){
+  var d=S.date;
+  if(d){var p=d.split("-");return p[2]+"."+p[1]+"."+p[0];}
+  var t=new Date();var m=("0"+(t.getMonth()+1)).slice(-2);var day=("0"+t.getDate()).slice(-2);
+  return day+"."+m+"."+t.getFullYear();
+}
+function docHtml(){
+  var w=worksForDoc();
+  var people=[],tech=[];
+  for(var i=0;i<S.people.length;i++)if(S.people[i].name)people.push(S.people[i]);
+  for(var j=0;j<S.tech.length;j++)if(S.tech[j].type)tech.push(S.tech[j]);
+  while(people.length<13)people.push(null);
+  while(tech.length<13)tech.push(null);
+  var h='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head>';
+  h+='<meta http-equiv="Content-Type" content="text/html; charset=utf-8">';
+  h+='<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Сводка</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+  h+='<style>@page{size:A4 landscape;margin:1.2cm}table{border-collapse:collapse;width:100%}td{border:1px solid #000;padding:4px 6px;font-size:10pt;vertical-align:top;font-family:Arial}td.ttl{font-size:14pt;font-weight:bold;text-align:center}td.h{font-weight:bold;text-align:center;background:#f0f0f0}td.l{text-align:left;border:none;font-size:11pt}td.c{text-align:center}</style></head><body>';
+  h+='<table><col style="width:40pt"><col style="width:110pt"><col style="width:250pt"><col style="width:60pt"><col style="width:80pt"><col style="width:170pt">';
+  h+='<tr><td colspan="6" class="ttl">СВОДКА за '+esc(S.date||"___")+' г.</td></tr>';
+  h+='<tr><td colspan="6" class="l">Объект: '+esc(S.object||"___")+'</td></tr>';
+  h+='<tr><td colspan="6" class="l">смена № '+esc(S.shift||"1")+'</td></tr>';
+  h+='<tr><td class="h">№ поз.</td><td class="h">Шифр проекта</td><td class="h">Вид работ</td><td class="h">Ед. изм.</td><td class="h">Основной объём</td><td class="h">Примечание</td></tr>';
+  for(var k=0;k<w.length;k++){
+    var ww=w[k];
+    if(ww===null||(!dispCode(ww)&&!ww.kind&&!ww.qty&&!ww.note&&!dispUnit(ww))){
+      h+='<tr><td class="c">'+(k+1)+'</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>';
+    }else{
+      h+='<tr><td class="c">'+(k+1)+'</td><td>'+esc(dispCode(ww))+'</td><td>'+esc(ww.kind)+'</td><td class="c">'+esc(dispUnit(ww))+'</td><td class="c">'+esc(ww.qty)+'</td><td>'+esc(ww.note)+'</td></tr>';
+    }
+  }
+  h+='<tr><td colspan="3" class="h">Людские ресурсы</td><td colspan="3" class="h">Технические ресурсы</td></tr>';
+  for(var n=0;n<13;n++){
+    var pp=people[n],tt=tech[n];
+    var pl=pp?(esc(pp.name)+(dispProf(pp)?" — "+esc(dispProf(pp)):"")+(pp.qty?" — "+esc(pp.qty)+" чел.":"")):"&nbsp;";
+    var tl=tt?(esc(dispTech(tt))+(tt.qty?" — "+esc(tt.qty)+" ед.":"")):"&nbsp;";
+    h+='<tr><td colspan="3">'+pl+'</td><td colspan="3">'+tl+'</td></tr>';
+  }
+  h+='<tr><td colspan="6" class="l">&nbsp;</td></tr>';
+  h+='<tr><td colspan="6" class="l">Производитель работ: '+esc(S.master||"________")+'&nbsp;&nbsp;&nbsp;подпись: ________</td></tr>';
+  h+='<tr><td colspan="6" class="l">Телефон: '+esc(S.phone||"________")+'</td></tr>';
+  h+='</table></body></html>';
+  return h;
+}
+function download(name,mime,content){
+  var b=new Blob(["\ufeff"+content],{type:mime});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(b);a.download=name;
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function makeXls(){
+  try{
+    if(!S.date&&!S.object&&!worksHaveData()){if(!confirm("Форма почти пуста. Всё равно сформировать сводку?"))return;}
+    download("Сводка_"+dateForName()+".xls","application/vnd.ms-excel",docHtml());
+    pushArchive();
+    toast("Сводка сформирована и сохранена в архив");
+  }catch(e){toast("Ошибка формирования: "+e.message);}
+}
+function worksHaveData(){
+  for(var i=0;i<S.works.length;i++){var w=S.works[i];if(w.kind||w.qty||w.note||dispCode(w))return true;}
+  return false;
+}
+function makeDoc(){
+  try{
+    download("Сводка_"+dateForName()+".doc","application/msword",docHtml());
+    toast("Файл Word сформирован");
+  }catch(e){toast("Ошибка формирования: "+e.message);}
+}
+function clearForm(){
+  if(!confirm("Очистить форму под новую смену? Архив сводок останется."))return;
+  S={date:"",object:"",shift:"1",works:[],people:[],tech:[],master:"",phone:"",codePool:[],archive:S.archive};
+  fillHeader();renderWorks();renderPeople();renderTech();save();
+  toast("Форма очищена");
+}
+function fillHeader(){
+  document.getElementById("fDate").value=S.date||"";
+  document.getElementById("fObj").value=S.object||"";
+  document.getElementById("fShift").value=S.shift||"1";
+  document.getElementById("fMaster").value=S.master||"";
+  document.getElementById("fPhone").value=S.phone||"";
+}
+function init(){
+  try{
+    if(!S.works.length)S.works=[emptyWork()];
+    if(!S.people.length)S.people=[emptyPerson()];
+    if(!S.tech.length)S.tech=[emptyTech()];
+    loadDraft();
+    if(!S.works.length)S.works=[emptyWork()];
+    if(!S.people.length)S.people=[emptyPerson()];
+    if(!S.tech.length)S.tech=[emptyTech()];
+    fillHeader();renderArchive();renderWorks();renderPeople();renderTech();
+    var cb=document.createElement("button");cb.className="ghost";cb.textContent="Новая смена (очистить форму)";cb.onclick=clearForm;
+    document.querySelector(".wrap").appendChild(cb);
+  }catch(e){
+    toast("Ошибка запуска: "+e.message);
+  }
+}
+init();
+</script>
+</body>
+</html>
