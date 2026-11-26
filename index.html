@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Сводка за смену</title>
+<style>
+*{box-sizing:border-box;-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,Arial,sans-serif;margin:0;background:#f2f4f7;color:#222;font-size:16px}
+header{background:#1d4ed8;color:#fff;padding:12px 16px}
+header h1{margin:0;font-size:20px}
+main{padding:12px;max-width:760px;margin:0 auto 90px}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card h2{margin:0 0 10px;font-size:17px}
+label{display:block;font-size:13px;color:#555;margin:8px 0 3px}
+input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid #c9ced6;border-radius:8px;background:#fff;font-family:inherit}
+textarea{min-height:64px;resize:vertical}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.row2>div{flex:1;min-width:130px}
+.btn{display:inline-block;width:100%;text-align:center;border:none;border-radius:10px;padding:13px 14px;font-size:16px;font-weight:600;margin-top:10px;color:#fff;background:#1d4ed8;cursor:pointer}
+.btn.green{background:#15803d}
+.btn.gray{background:#64748b}
+.btn.red{background:#b91c1c}
+.btn.sm{width:auto;padding:8px 12px;font-size:14px;margin-top:6px}
+.work{border:1px solid #d7dce4;border-radius:10px;padding:10px;margin-bottom:12px;background:#fafbfd;position:relative}
+.work .del{position:absolute;top:6px;right:8px;background:none;border:none;color:#b91c1c;font-size:20px;padding:2px 6px}
+.res{display:flex;gap:8px;margin-bottom:8px}
+.res>div:first-child{flex:2}.res>div:last-child{flex:1}
+#err{color:#b91c1c;background:#fee2e2;border-radius:8px;padding:8px;font-size:13px;margin-bottom:10px;display:none}
+.hint{font-size:13px;color:#666;margin-top:8px}
+.arch{border:1px solid #d7dce4;border-radius:8px;padding:10px;margin-bottom:8px;background:#fff}
+.arch b{display:block}
+.sub{font-size:13px;color:#666}
+.toolbar{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #d7dce4;padding:10px 12px;box-shadow:0 -2px 8px rgba(0,0,0,.08)}
+.toolbar .btn{width:auto;margin:0 6px 6px 0}
+</style>
+</head>
+<body>
+<header><h1>Сводка за смену</h1></header>
+<main>
+<div id="err"></div>
+
+<div class="card">
+<label>Дата</label><input type="date" id="fDate">
+<label>Объект</label><input type="text" id="fObj" placeholder="Например: Пождепо №-1">
+<label>Смена</label>
+<select id="fShift"><option value="1">смена №1</option><option value="2">смена №2</option></select>
+<label>Производитель работ (Ф.И.О.)</label><input type="text" id="fFio">
+<label>Номер телефона</label><input type="tel" id="fPhone">
+</div>
+
+<div class="card"><h2>Работы</h2>
+<div id="works"></div>
+<button class="btn sm" onclick="addWork()">+ Добавить работу</button>
+</div>
+
+<div class="card"><h2>Ресурсы: люди</h2>
+<div id="people"></div>
+<button class="btn sm" onclick="addPerson()">+ Добавить человека</button>
+</div>
+
+<div class="card"><h2>Ресурсы: техника</h2>
+<div id="tech"></div>
+<button class="btn sm" onclick="addTech()">+ Добавить технику</button>
+</div>
+
+<div class="card">
+<button class="btn" onclick="saveSummary()">Сохранить сводку</button>
+<button class="btn green" onclick="makeExcel()">Сформировать Excel</button>
+<button class="btn green" onclick="makeWord()">Сформировать Word</button>
+<button class="btn gray" onclick="copyPrev()">Скопировать прошлую сводку (люди + техника)</button>
+<button class="btn gray" onclick="newSummary()">Новая сводка</button>
+</div>
+
+<div class="card"><h2>Мои сводки</h2><div id="arch"></div></div>
+
+<div class="hint">Черновик сохраняется автоматически. Для установки на главный экран iPhone: открыть в Safari → «Поделиться» → «На экран “Домой”».</div>
+</main>
+
+<script>
+var UNITS=['м','м2','м3','т','шт','км','м.п.','компл.','чел.-дн','машино-смен'];
+var PROFS=['Электромонтажник','Монтажник КИПиА','Слесарь-сантехник','Сварщик','Газорезчик','Бетонщик','Арматурщик','Плотник','Столяр','Каменщик','Маляр','Штукатур','Облицовщик','Изолировщик','Кровельщик','Такелажник','Стропальщик','Землекоп','Дорожный рабочий','Машинист экскаватора','Машинист крана (крановщик)','Водитель','Электрик'];
+var TECHS=['Экскаватор','Погрузчик','Бульдозер','Автокран','Манипулятор','Самосвал','Бортовая машина','Бетономешалка','Виброплита','Виброрейка','Гусеничный кран','Автовышка','Автогидроподъёмник','Компрессор','Генератор','Сварочный агрегат','Штукатурная станция','Нарезчик швов','Перфоратор','Отбойный молоток','Трактор'];
+var OTH='__other__';
+var S={date:'',obj:'',shift:'1',fio:'',phone:'',works:[],people:[],tech:[]};
+var codes=[];
+try{codes=JSON.parse(localStorage.getItem('svodka_codes_v2')||'[]')}catch(e){codes=[]}
+function showErr(m){var d=document.getElementById('err');if(m){d.textContent='Ошибка: '+m;d.style.display='block'}else{d.style.display='none'}}
+function saveDraft(){try{localStorage.setItem('svodka_draft_v2',JSON.stringify(S))}catch(e){showErr('Не удалось сохранить черновик')}}
+function saveCodes(){try{localStorage.setItem('svodka_codes_v2',JSON.stringify(codes))}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function opt(list,sel,withOther){var h='';for(var i=0;i<list.length;i++){h+='<option value="'+esc(list[i])+'"'+(sel===list[i]?' selected':'')+'>'+esc(list[i])+'</option>'}
+if(withOther){h+='<option value="'+OTH+'"'+(sel&&!inList(list,sel)?' selected':'')+(sel&&!inList(list,sel)?'>'+esc(sel):'>Друге…')+'</option>';if(sel&&!inList(list,sel)){}else{h=h}}else if(sel&&!inList(list,sel)){h+='<option value="'+esc(sel)+'" selected>'+esc(sel)+'</option>'}
+return h}
+function inList(l,v){for(var i=0;i<l.length;i++)if(l[i]===v)return true;return false}
+function codeOptions(sel){var h='<option value=""></option>';for(var i=0;i<codes.length;i++){h+='<option value="'+esc(codes[i])+'"'+(sel===codes[i]?' selected':'')+'>'+esc(codes[i])+'</option>'}
+if(sel&&!inList(codes,sel))h+='<option value="'+esc(sel)+'" selected>'+esc(sel)+'</option>';
+h+='<option value="'+OTH+'">Друге…</option>';return h}
+
+function renderHeader(){document.getElementById('fDate').value=S.date||'';document.getElementById('fObj').value=S.obj||'';document.getElementById('fShift').value=S.shift||'1';document.getElementById('fFio').value=S.fio||'';document.getElementById('fPhone').value=S.phone||''}
+function renderWorks(){var c=document.getElementById('works');var h='';for(var i=0;i<S.works.length;i++){var w=S.works[i];
+h+='<div class="work"><button class="del" onclick="delWork('+i+')">✕</button>'
++'<label>Шифр проекта</label><select onchange="workCodeSel('+i+',this.value)">'+codeOptions(w.code)+'</select>'
++'<input type="text" id="wcode'+i+'" value="'+esc(w.code)+'" oninput="S.works['+i+'].code=this.value;saveDraft()" style="display:'+(w.manual?'block':'none')+';margin-top:5px">'
++'<label>Вид работ</label><textarea oninput="S.works['+i+'].kind=this.value;saveDraft()">'+esc(w.kind)+'</textarea>'
++'<div class="row2"><div><label>Ед. изм.</label><select onchange="S.works['+i+'].unit=this.value;saveDraft()">'+opt(UNITS,w.unit,false)+'</select></div>'
++'<div><label>Объём</label><input type="text" inputmode="decimal" value="'+esc(w.qty)+'" oninput="S.works['+i+'].qty=this.value;saveDraft()"></div></div>'
++'<label>Примечание</label><textarea oninput="S.works['+i+'].note=this.value;saveDraft()">'+esc(w.note)+'</textarea></div>'}
+c.innerHTML=h}
+function renderPeople(){var c=document.getElementById('people');var h='';for(var i=0;i<S.people.length;i++){var p=S.people[i];
+h+='<div class="res"><div><select onchange="personSel('+i+',this.value)">'+opt(PROFS,p.name,false)+'</select>'
++'<input type="text" id="pname'+i+'" value="'+esc(p.name)+'" oninput="S.people['+i+'].name=this.value;saveDraft()" style="display:'+(p.manual?'block':'none')+';margin-top:5px"></div>'
++'<div><label>Чел.</label><input type="text" inputmode="numeric" value="'+esc(p.qty)+'" oninput="S.people['+i+'].qty=this.value;saveDraft()"></div>'
++'<div style="flex:0"><button class="del" onclick="delPerson('+i+')">✕</button></div></div>'}
+c.innerHTML=h}
+function renderTech(){var c=document.getElementById('tech');var h='';for(var i=0;i<S.tech.length;i++){var t=S.tech[i];
+h+='<div class="res"><div><select onchange="techSel('+i+',this.value)">'+opt(TECHS,t.name,false)+'</select>'
++'<input type="text" id="tname'+i+'" value="'+esc(t.name)+'" oninput="S.tech['+i+'].name=this.value;saveDraft()" style="display:'+(t.manual?'block':'none')+';margin-top:5px"></div>'
++'<div><label>Кол-во</label><input type="text" inputmode="numeric" value="'+esc(t.qty)+'" oninput="S.tech['+i+'].qty=this.value;saveDraft()"></div>'
++'<div style="flex:0"><button class="del" onclick="delTech('+i+')">✕</button></div></div>'}
+c.innerHTML=h}
+
+function addWork(){S.works.push({code:'',kind:'',unit:'м',qty:'',note:'',manual:false});renderWorks();saveDraft()}
+function delWork(i){S.works.splice(i,1);renderWorks();saveDraft()}
+function workCodeSel(i,v){var w=S.works[i];
+if(v===OTH){var c=prompt('Введите шифр проекта:');if(c){c=c.trim();w.code=c;w.manual=true;if(!inList(codes,c)){codes.push(c);saveCodes()}}}else{w.code=v;w.manual=false}
+renderWorks();saveDraft()}
+function addPerson(){S.people.push({name:PROFS[0],qty:'',manual:false});renderPeople();saveDraft()}
+function delPerson(i){S.people.splice(i,1);renderPeople();saveDraft()}
+function personSel(i,v){var p=S.people[i];
+if(v===OTH){var n=prompt('Введите название профессии:');if(n){n=n.trim();p.name=n;p.manual=true}}else{p.name=v;p.manual=false}
+renderPeople();saveDraft()}
+function addTech(){S.tech.push({name:TECHS[0],qty:'',manual:false});renderTech();saveDraft()}
+function delTech(i){S.tech.splice(i,1);renderTech();saveDraft()}
+function techSel(i,v){var t=S.tech[i];
+if(v===OTH){var n=prompt('Введите название техники:');if(n){n=n.trim();t.name=n;t.manual=true}}else{t.name=v;t.manual=false}
+renderTech();saveDraft()}
+
+function bindHeader(){
+document.getElementById('fDate').addEventListener('change',function(){S.date=this.value;saveDraft()});
+document.getElementById('fObj').addEventListener('input',function(){S.obj=this.value;saveDraft()});
+document.getElementById('fShift').addEventListener('change',function(){S.shift=this.value;saveDraft()});
+document.getElementById('fFio').addEventListener('input',function(){S.fio=this.value;saveDraft()});
+document.getElementById('fPhone').addEventListener('input',function(){S.phone=this.value;saveDraft()})}
+
+function fmtDate(d){if(!d)return '';var p=d.split('-');return p.length===3?p[2]+'.'+p[1]+'.'+p[0]:d}
+function collect(){return{date:S.date,obj:S.obj,shift:S.shift,fio:S.fio,phone:S.phone,works:S.works.slice(),people:S.people.slice(),tech:S.tech.slice()}}
+function applyData(d){S=Object.assign({date:'',obj:'',shift:'1',fio:'',phone:'',works:[],people:[],tech:[]},d);renderHeader();renderWorks();renderPeople();renderTech();saveDraft()}
+
+function saveSummary(){try{var a=[];try{a=JSON.parse(localStorage.getItem('svodka_archive_v2')||'[]')}catch(e){a=[]}
+var d=collect();if(!d.works.length&&!d.people.length&&!d.tech.length){showErr('Сводка пустая — нечего сохранять');return}
+d.id=Date.now();d.label=fmtDate(d.date)+' — '+(d.obj||'без объекта')+', смена '+(d.shift||'1');
+a.unshift(d);if(a.length>30)a=a.slice(0,30);localStorage.setItem('svodka_archive_v2',JSON.stringify(a));showErr('');renderArch()}catch(e){showErr(e.message)}}
+
+function copyPrev(){try{var a=JSON.parse(localStorage.getItem('svodka_archive_v2')||'[]');if(!a.length){showErr('Прошлых сводок пока нет');return}
+S.people=JSON.parse(JSON.stringify(a[0].people||[]));S.tech=JSON.parse(JSON.stringify(a[0].tech||[]));renderPeople();renderTech();saveDraft();showErr('')}catch(e){showErr(e.message)}}
+
+function newSummary(){if(!confirm('Начать новую сводку? Текущие работы и ресурсы будут очищены (архив не тронем).'))return;
+S.works=[];S.people=[];S.tech=[];renderWorks();renderPeople();renderTech();saveDraft();showErr('')}
+
+function delSummary(id){if(!confirm('Удалить эту сводку из архива?'))return;
+var a=JSON.parse(localStorage.getItem('svodka_archive_v2')||'[]');a=a.filter(function(x){return x.id!==id});localStorage.setItem('svodka_archive_v2',JSON.stringify(a));renderArch()}
+
+function openSummary(id){var a=JSON.parse(localStorage.getItem('svodka_archive_v2')||'[]');
+for(var i=0;i<a.length;i++){if(a[i].id===id){applyData(a[i]);window.scrollTo(0,0);return}}}
+
+function renderArch(){var c=document.getElementById('arch');var a=[];try{a=JSON.parse(localStorage.getItem('svodka_archive_v2')||'[]')}catch(e){}
+if(!a.length){c.innerHTML='<div class="sub">Пока нет сохранённых сводок</div>';return}
+var h='';for(var i=0;i<a.length;i++){h+='<div class="arch"><b>'+esc(a[i].label||'')+'</b>'
++'<div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" onclick="openSummary('+a[i].id+')">Открыть</button>'
++'<button class="btn sm red" onclick="delSummary('+a[i].id+')">Удалить</button></div></div>'}
+c.innerHTML=h}
+
+/* ---------- Бланк (Word + Excel) ---------- */
+function blankRows(d){
+var works=d.works.filter(function(w){return (w.code||w.kind||w.qty||w.note)});
+var rows=[];
+rows.push({cells:['Сводка за '+fmtDate(d.date)+' г.'],s:2});
+rows.push({cells:['Объект: '+(d.obj||'')+' смена №'+(d.shift||'')],s:2});
+rows.push({cells:[''],s:0});
+rows.push({head:['№ поз.','Шифр проекта','Вид работ','Ед. изм.','Основной объем','Примечание']});
+for(var i=0;i<25;i++){var w=works[i];
+if(w){rows.push({cells:[String(i+1),w.code||'',w.kind||'',w.unit||'',w.qty||'',w.note||''],t:1});}
+else{rows.push({cells:['','','','','',''],t:1});}}
+rows.push({cells:[''],s:0});
+rows.push({head2:['Людские ресурсы:','Технические ресурсы:']});
+for(var j=0;j<12;j++){
+var p=d.people[j],t=d.tech[j];
+var ps=p?(p.name+(p.qty?' — '+p.qty:'')):'';if(p&&p.qty)ps+=' чел.';
+var ts=t?(t.name+(t.qty?' — '+t.qty:'')):'';
+rows.push({cells2:[ps,ts]});}
+rows.push({cells:[''],s:0});
+rows.push({cells:['Производитель работ '+(d.fio||'')+'   подпись ______________'],s:0});
+rows.push({cells:['Номер телефона: '+(d.phone||'')],s:0});
+return rows}
+
+/* ---------- Word (.doc) ---------- */
+function makeWord(){try{showErr('');var d=collect();var rows=blankRows(d);var works=collect().works.filter(function(w){return (w.code||w.kind||w.qty||w.note)});
+var wt='<table><tr><th>№ поз.</th><th>Шифр проекта</th><th>Вид работ</th><th>Ед. изм.</th><th>Основной объем</th><th>Примечание</th></tr>';
+for(var i=0;i<25;i++){var w=works[i]||{code:'',kind:'',unit:'',qty:'',note:''};
+wt+='<tr><td>'+(w.code||w.kind||w.qty||w.note?String(i+1):'')+'</td><td>'+esc(w.code)+'</td><td>'+esc(w.kind)+'</td><td>'+esc(w.unit)+'</td><td>'+esc(w.qty)+'</td><td>'+esc(w.note)+'</td></tr>'}
+wt+='</table>';
+var rt='<table><tr><th>Людские ресурсы:</th><th>Технические ресурсы:</th></tr>';
+for(var j=0;j<12;j++){var p=collect().people[j],t=collect().tech[j];
+var ps=p?(p.name+(p.qty?' — '+p.qty:'')):'';if(p&&p.qty)ps+=' чел.';
+var ts=t?(t.name+(t.qty?' — '+t.qty:'')):'';
+rt+='<tr><td>'+esc(ps)+'</td><td>'+esc(ts)+'</td></tr>'}
+rt+='</table>';
+var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Сводка</title><style>@page{size:A4 landscape;margin:1.5cm}body{font-family:\'Times New Roman\',serif;font-size:12pt}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:top}th{font-weight:bold;text-align:center}</style></head><body>'
++'<p style="font-weight:bold;font-size:13pt">Сводка за '+esc(fmtDate(d.date))+' г.</p>'
++'<p style="font-weight:bold;font-size:13pt">Объект: '+esc(d.obj||'')+' смена №'+esc(d.shift||'')+'</p>'
++wt+'<p>&nbsp;</p>'+rt+'<p>&nbsp;</p>'
++'<p>Производитель работ '+esc(d.fio||'')+'    подпись ______________</p>'
++'<p>Номер телефона: '+esc(d.phone||'')+'</p></body></html>';
+download('\u0421\u0432\u043e\u0434\u043a\u0430_'+fmtDate(d.date).replace(/\./g,'-')+'.doc',html,'application/msword')}catch(e){showErr(e.message)}}
+
+/* ---------- Excel (.xlsx) без интернета ---------- */
+function crc32(u8){var table=window.__crct||(window.__crct=function(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c}return t}());
+var c=0xFFFFFFFF;for(var i=0;i<u8.length;i++)c=table[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipFiles(map){var enc=new TextEncoder();var parts=[],offsets=[],total=0;var names=Object.keys(map);
+for(var i=0;i<names.length;i++){var nm=names[i],data=enc.encode(map[nm]);var crc=crc32(data);
+var nmb=enc.encode(nm);var lh=new Uint8Array(30+nmb.length);var dv=new DataView(lh.buffer);
+dv.setUint32(0,0x04034b50,true);dv.setUint16(4,20,true);dv.setUint16(6,0x0800,true);dv.setUint16(8,0,true);
+dv.setUint16(10,0,true);dv.setUint16(12,0x21,true);dv.setUint32(14,crc,true);dv.setUint32(18,data.length,true);dv.setUint32(22,data.length,true);
+dv.setUint16(26,nmb.length,true);dv.setUint16(28,0,true);lh.set(nmb,30);
+offsets.push(total);parts.push(lh,data);total+=lh.length+data.length}
+var cdStart=total;
+for(var i=0;i<names.length;i++){var nm=names[i],data=enc.encode(map[nm]);var crc=crc32(data);var nmb=enc.encode(nm);
+var ch=new Uint8Array(46+nmb.length);var dv=new DataView(ch.buffer);
+dv.setUint32(0,0x02014b50,true);dv.setUint16(4,20,true);dv.setUint16(6,20,true);dv.setUint16(8,0x0800,true);dv.setUint16(10,0,true);
+dv.setUint16(12,0,true);dv.setUint16(14,0x21,true);dv.setUint32(16,crc,true);dv.setUint32(20,data.length,true);dv.setUint32(24,data.length,true);
+dv.setUint16(28,nmb.length,true);dv.setUint16(30,0,true);dv.setUint16(32,0,true);dv.setUint16(34,0,true);dv.setUint16(36,0,true);
+dv.setUint32(38,offsets[i],true);ch.set(nmb,46);parts.push(ch);total+=ch.length}
+var eocd=new Uint8Array(22);var dv=new DataView(eocd.buffer);
+dv.setUint32(0,0x06054b50,true);dv.setUint16(8,names.length,true);dv.setUint16(10,names.length,true);
+dv.setUint32(12,total-cdStart,true);dv.setUint32(16,cdStart,true);parts.push(eocd);total+=22;
+var out=new Uint8Array(total);var p=0;for(var i=0;i<parts.length;i++){out.set(parts[i],p);p+=parts[i].length}return out}
+function xmlEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function cell(v,s){if(v===''||v==null)return '<c s="'+s+'"/>';
+if(/^-?\d+([.,]\d+)?$/.test(String(v).trim())){return '<c s="'+s+'"><v>'+String(v).replace(',','.')+'</v></c>'}
+return '<c t="inlineStr" s="'+s+'"><is><t xml:space="preserve">'+xmlEsc(v)+'</t></is></c>'}
+function makeExcel(){try{showErr('');var d=collect();
+var STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>';
+var rows=[];var works=d.works.filter(function(w){return (w.code||w.kind||w.qty||w.note)});
+function R(cells,ss){return{cells:cells,s:ss}}
+rows.push(R(['Сводка за '+fmtDate(d.date)+' г.'],2));
+rows.push(R(['Объект: '+(d.obj||'')+' смена №'+(d.shift||'')],2));
+rows.push(R([''],0));
+rows.push({head:['№ поз.','Шифр проекта','Вид работ','Ед. изм.','Основной объем','Примечание']});
+for(var i=0;i<25;i++){var w=works[i];
+if(w){rows.push({cells:[i+1,w.code||'',w.kind||'',w.unit||'',w.qty||'',w.note||''],t:1})}
+else{rows.push({cells:['','','','','',''],t:1})}}
+rows.push(R([''],0));
+rows.push({head2:['Людские ресурсы:','Технические ресурсы:']});
+for(var j=0;j<12;j++){var p=d.people[j],t=d.tech[j];
+var ps=p?(p.name+(p.qty?' — '+p.qty:'')):'';if(p&&p.qty)ps+=' чел.';
+var ts=t?(t.name+(t.qty?' — '+t.qty:'')):'';
+rows.push({cells2:[ps,ts]})}
+rows.push(R([''],0));
+rows.push(R(['Производитель работ '+(d.fio||'')+'   подпись ______________'],0));
+rows.push(R(['Номер телефона: '+(d.phone||'')],0));
+var sd='';
+for(var r=0;r<rows.length;r++){var row=rows[r];sd+='<row>';
+if(row.head){for(var k=0;k<6;k++)sd+='<c t="inlineStr" s="5"><is><t>'+xmlEsc(row.head[k])+'</t></is></c>'}
+else if(row.head2){sd+='<c t="inlineStr" s="5"><is><t>'+xmlEsc(row.head2[0])+'</t></is></c><c t="inlineStr" s="5"><is><t>'+xmlEsc(row.head2[1])+'</t></is></c>'}
+else if(row.cells2){sd+='<c t="inlineStr" s="4"><is><t xml:space="preserve">'+xmlEsc(row.cells2[0])+'</t></is></c><c t="inlineStr" s="4"><is><t xml:space="preserve">'+xmlEsc(row.cells2[1])+'</t></is></c>'}
+else{var styles=row.s===2?[2,2,2,2,2,2]:row.t?[3,4,4,3,3,4]:[0,0,0,0,0,0];
+for(var k=0;k<6;k++)sd+=cell(row.cells[k]!==undefined?row.cells[k]:'',styles[k])}
+sd+='</row>'}
+var SHEET='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="7" customWidth="1"/><col min="2" max="2" width="30" customWidth="1"/><col min="3" max="3" width="42" customWidth="1"/><col min="4" max="4" width="10" customWidth="1"/><col min="5" max="5" width="15" customWidth="1"/><col min="6" max="6" width="28" customWidth="1"/></cols><sheetData>'+sd+'</sheetData></worksheet>';
+var WB='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Сводка" sheetId="1" r:id="rId1"/></sheets></workbook>';
+var WBRELS='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+var CT='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+var RELS='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+var zip=zipFiles({'[Content_Types].xml':CT,'_rels/.rels':RELS,'xl/workbook.xml':WB,'xl/_rels/workbook.xml.rels':WBRELS,'xl/styles.xml':STYLES,'xl/worksheets/sheet1.xml':SHEET});
+var blob=new Blob([zip],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+download2('\u0421\u0432\u043e\u0434\u043a\u0430_'+fmtDate(d.date).replace(/\./g,'-')+'.xlsx',blob)}catch(e){showErr(e.message)}}
+
+function download(name,text,mime){var blob=new Blob(['\ufeff'+text],{type:mime});download2(name,blob)}
+function download2(name,blob){var a=document.createElement('a');var url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url)},400)}
+
+function init(){try{var dr=null;try{dr=JSON.parse(localStorage.getItem('svodka_draft_v2'))}catch(e){}
+if(dr&&typeof dr==='object'){S=Object.assign({date:'',obj:'',shift:'1',fio:'',phone:'',works:[],people:[],tech:[]},dr)}
+bindHeader();renderHeader();renderWorks();renderPeople();renderTech();renderArch()}catch(e){showErr(e.message)}}
+init();
+</script>
+</body>
+</html>
